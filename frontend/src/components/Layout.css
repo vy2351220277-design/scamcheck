@@ -1,0 +1,27 @@
+.layout {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.main {
+  flex: 1;
+  padding-block: var(--space-8) var(--space-12);
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+  background: var(--card);
+  padding-block: var(--space-5);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .main { padding-block: var(--space-6) var(--space-10); }
+}
+
+@media (max-width: 639px) {
+  .main { padding-block: var(--space-5) var(--space-8); }
+  .footer { padding-block: var(--space-4); }
+}

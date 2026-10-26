@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment and secrets
+.env*
+!.env.example
+!.env.*.example
+**/.env*
+!**/.env.example
+!**/.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+
+# Build
+backend/dist/
+frontend/dist/
+**/dist/
+**/coverage/
+*.tsbuildinfo
+
+# Uploads
+uploads/
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/backups/
+*.dump
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+*.tmp
+*.bak
+
+# Local tool and editor state
+.codex/
+.agents/
+
+# Preserve and exclude the previous nested repository
+/scamcheck/
+
+# OS
+.DS_Store
+Thumbs.db

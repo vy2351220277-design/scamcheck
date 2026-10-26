@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "REPLACE_WITH_RENDER_ORIGIN/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "REPLACE_WITH_RENDER_ORIGIN/uploads/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

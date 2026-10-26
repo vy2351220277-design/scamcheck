@@ -1,0 +1,59 @@
+{
+  "name": "scamcheck-backend",
+  "version": "1.0.0",
+  "description": "SCAMCHECK API - Nền tảng cảnh báo lừa đảo",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "ai:run": "tsx src/scripts/runAiCollector.ts",
+    "ai:mock": "tsx src/scripts/runAiCollector.ts mock",
+    "ai:cleanup-pending": "tsx src/scripts/cleanupLegacyPendingAiData.ts",
+    "test:step5": "tsx src/scripts/testWatchlistNotifications.ts",
+    "test:collector": "tsx src/scripts/testCollectorModes.ts",
+    "test:collector-auth": "tsx src/scripts/testCollectorAuthorization.ts",
+    "test:collector-relevance": "tsx src/scripts/testCollectorRelevance.ts",
+    "test:admin-analytics": "tsx src/scripts/testAdminAnalytics.ts",
+    "test:report-validation": "tsx src/scripts/testReportValidation.ts",
+    "test:login-rate-limit": "tsx src/scripts/testLoginRateLimit.ts",
+    "test:security-stabilization": "tsx src/scripts/testSecurityStabilization.ts",
+    "test:website-adapters": "tsx src/scripts/testWebsiteAdapters.ts",
+    "test:search": "tsx src/scripts/testSearchRegression.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0",
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-validator": "^7.2.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.2",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.8",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.9",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.13.10",
+    "@types/uuid": "^10.0.0",
+    "prisma": "^6.5.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+uploads/*
+!uploads/.gitkeep
+.env*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+backups/
+*.log
