@@ -133,21 +133,29 @@ export default function EntityPage() {
     ['Xác minh', riskBreakdown.verification, 5],
   ] as const : [];
   const riskClass = entity.riskLevel?.toLowerCase().replace('_', '-') || 'low';
+  const isDemo = entity.title.startsWith('[DEMO] ');
+  const displayTitle = isDemo ? entity.title.slice('[DEMO] '.length) : entity.title;
 
   return (
     <article className="entity-detail">
+      {isDemo && (
+        <div className="demo-notice" role="note">
+          DỮ LIỆU DEMO — Được tạo để minh họa chức năng hệ thống, không phải cảnh báo đã được xác minh.
+        </div>
+      )}
       <header className="entity-summary">
         <div className="entity-summary-content">
           <div className="entity-summary-meta">
             <span className={`badge badge-${entity.type.toLowerCase()}`}>{TYPE_LABELS[entity.type]}</span>
-            <span className="badge badge-status">{STATUS_LABELS[entity.status]}</span>
+            {isDemo && <span className="badge badge-demo">DEMO</span>}
+            <span className="badge badge-status">{isDemo ? 'Chưa xác minh' : STATUS_LABELS[entity.status]}</span>
             <span className={`badge badge-${entity.severity.toLowerCase()}`}>Rủi ro {entity.severity}</span>
             {entity.riskLevel && <span className={`risk-level-label risk-${riskClass}`}>{riskLevelLabels[entity.riskLevel]}</span>}
           </div>
           <div className="entity-summary-identity">
-            <p className="entity-summary-type">Thông tin được cộng đồng cảnh báo</p>
+            <p className="entity-summary-type">{isDemo ? 'Bản ghi giả lập hệ thống' : 'Thông tin được cộng đồng cảnh báo'}</p>
             <h1 className="entity-detail-value">{entity.value}</h1>
-            <h2 className="entity-detail-title">{entity.title}</h2>
+            <h2 className="entity-detail-title">{displayTitle}</h2>
           </div>
           <p className="entity-detail-desc">{entity.description}</p>
           <time className="entity-summary-time" dateTime={entity.createdAt}>Cập nhật {formatRelativeTime(entity.createdAt)}</time>
@@ -256,7 +264,13 @@ export default function EntityPage() {
                   <article key={report.id} className="report-item">
                     <h3>{report.title}</h3>
                     <p>{report.content}</p>
-                    <footer><span>{report.user.username}</span><time dateTime={report.createdAt}>{formatRelativeTime(report.createdAt)}</time></footer>
+                    <footer>
+                      <span>
+                        {report.user.username}
+                        {report.user.username.startsWith('demo_') && ' · DEMO'}
+                      </span>
+                      <time dateTime={report.createdAt}>{formatRelativeTime(report.createdAt)}</time>
+                    </footer>
                   </article>
                 ))}
               </div>

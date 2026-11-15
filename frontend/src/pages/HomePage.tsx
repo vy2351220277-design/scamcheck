@@ -44,10 +44,16 @@ export default function HomePage() {
         <div className="page-header-copy">
           <span className="page-header-eyebrow">Cộng đồng cảnh báo</span>
           <h1>Thông tin mới nhất</h1>
-          <p>Các báo cáo đã được xác minh, cập nhật liên tục từ cộng đồng SCAMCHECK.</p>
+          <p>Tra cứu và xem các bản ghi cảnh báo được chia sẻ trên SCAMCHECK.</p>
         </div>
         <Link to="/report" className="btn btn-primary">Đăng cảnh báo</Link>
       </div>
+
+      {items.some((entity) => entity.title.startsWith('[DEMO] ')) && (
+        <div className="demo-notice" role="note">
+          DỮ LIỆU DEMO — Được tạo để minh họa chức năng hệ thống, không phải cảnh báo đã được xác minh.
+        </div>
+      )}
 
       {error && <ErrorState message={error} onRetry={() => loadFeed(1)} />}
 

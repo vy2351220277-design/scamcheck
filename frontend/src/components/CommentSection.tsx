@@ -136,6 +136,7 @@ export default function CommentSection({ entityId, comments, onRefresh }: Commen
               <span className="comment-avatar">{comment.user.username[0].toUpperCase()}</span>
               <div>
                 <strong>{comment.user.username}</strong>
+                {comment.user.username.startsWith('demo_') && <span className="badge badge-demo">DEMO</span>}
                 <time className="text-muted">{formatRelativeTime(comment.createdAt)}</time>
               </div>
             </div>
@@ -174,6 +175,7 @@ export default function CommentSection({ entityId, comments, onRefresh }: Commen
                 <span className="comment-avatar small">{reply.user.username[0].toUpperCase()}</span>
                 <div>
                   <strong>{reply.user.username}</strong>
+                  {reply.user.username.startsWith('demo_') && <span className="badge badge-demo">DEMO</span>}
                   <time className="text-muted"> · {formatRelativeTime(reply.createdAt)}</time>
                   <p>{reply.content}</p>
                 </div>

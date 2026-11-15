@@ -45,6 +45,11 @@ const entityListInclude = {
     take: 2,
     select: { id: true, sourceType: true, sourceUrl: true, description: true },
   },
+  reports: {
+    take: 1,
+    orderBy: { createdAt: 'asc' as const },
+    select: { user: { select: { username: true, fullName: true } } },
+  },
   _count: { select: { comments: true, reports: true, votes: true } },
 };
 
@@ -62,6 +67,7 @@ function mapEntityListItem(
     votes: { voteType: string; userId: number }[];
     evidence: { id: number; imagePath: string; description: string | null }[];
     sources: { id: number; sourceType: string; sourceUrl: string | null; description: string | null }[];
+    reports?: { user: { username: string; fullName: string | null } }[];
     _count: { comments: number; reports: number; votes: number };
   },
   userId?: number
@@ -83,6 +89,10 @@ function mapEntityListItem(
     userVote,
     evidence: entity.evidence,
     sources: entity.sources,
+    reporter: entity.title.startsWith('[DEMO] ')
+      && entity.reports?.[0]?.user.username.startsWith('demo_')
+      ? entity.reports[0].user
+      : undefined,
     _count: entity._count,
   };
 }
@@ -179,6 +189,11 @@ export const searchEntities = asyncHandler(async (req: AuthRequest, res: Respons
       orderBy: { updatedAt: 'desc' },
       include: {
         votes: { select: { voteType: true, userId: true } },
+        reports: {
+          take: 1,
+          orderBy: { createdAt: 'asc' },
+          select: { user: { select: { username: true, fullName: true } } },
+        },
         _count: { select: { comments: true, reports: true } },
       },
     }),

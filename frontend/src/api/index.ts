@@ -73,6 +73,7 @@ export interface ScamEntity {
   relatedEntities?: RelatedEntityItem[];
   voteSummary?: VoteSummary;
   userVote?: string | null;
+  reporter?: { username: string; fullName: string | null };
   isFollowed?: boolean;
   evidence?: EvidenceItem[];
   sources?: SourceItem[];

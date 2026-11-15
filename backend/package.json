@@ -11,6 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "seed:demo": "tsx prisma/seedDemo.ts",
+    "test:seed-demo": "tsx prisma/testDemoSeed.ts",
     "db:studio": "prisma studio",
     "ai:run": "tsx src/scripts/runAiCollector.ts",
     "ai:mock": "tsx src/scripts/runAiCollector.ts mock",

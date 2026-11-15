@@ -91,6 +91,35 @@ npm run db:seed
 Seed tạo sẵn:
 - Role: `USER`, `ADMIN`
 
+### Seed dữ liệu DEMO riêng
+
+`seed:demo` là lệnh tường minh, độc lập với seed hiện tại; lệnh không reset hay xóa dữ liệu. Chỉ chạy ở môi trường development/demo sau khi xác nhận đúng database đích. Không chạy lệnh này trên production. Các lệnh dưới đây chạy từ thư mục `backend`.
+
+Từ thư mục `backend`, đặt các biến sau trong shell hiện tại (không đưa thông tin xác nhận hoặc URL có mật khẩu vào log/chia sẻ):
+
+```text
+NODE_ENV=development
+SCAMCHECK_DEMO_SEED_ENV=demo
+SCAMCHECK_DEMO_SEED_CONFIRM=<host[:port]/database>
+```
+
+Với database không chạy trên localhost, cần thêm xác nhận thứ hai có cùng giá trị:
+
+```text
+SCAMCHECK_DEMO_SEED_REMOTE_CONFIRM=<host[:port]/database>
+```
+
+Ví dụ, định dạng xác nhận cho database local `scamcheck-demo` ở cổng PostgreSQL mặc định là `localhost:5432/scamcheck-demo`. Lệnh đối chiếu xác nhận với `DATABASE_URL`, kết nối PostgreSQL rồi kiểm tra `current_database()` trước khi ghi. Không dùng production database URL, và không xác nhận đích nếu bạn chưa kiểm tra database đó có dành riêng cho dữ liệu demo.
+
+```bash
+npm run seed:demo
+npm run test:seed-demo
+```
+
+Seed demo tạo 20 user hư cấu, 30 entity (10 PHONE, 10 BANK, 10 EMAIL), report/vote/comment/reply/evidence placeholder và 5 mục AI. Mật khẩu tài khoản demo được tạo ngẫu nhiên, chỉ lưu dạng hash và không được in ra; seed không đăng nhập hay tạo session. Bản ghi được đánh dấu `[DEMO]`, tài khoản dùng `@scamcheck.test`, địa chỉ email minh họa dùng `@example.test`, số điện thoại được che một phần. Evidence là PNG placeholder ghi rõ DEMO. Ảnh chỉ được ghi local (`STORAGE_DRIVER=local`).
+
+Để rà soát trước khi dọn dữ liệu, lọc entity theo title bắt đầu bằng `[DEMO] ` và AI data theo `source = 'DEMO'`, rồi kiểm tra ID/quan hệ trước khi xóa. Các quan hệ của entity demo sẽ được cascade theo schema. Không xóa user demo nếu họ đã tạo dữ liệu ngoài các entity demo; kiểm tra các quan hệ trước để tránh xóa hoạt động không thuộc seed. Chỉ xóa tệp `scamcheck-demo-placeholder-v1.png` sau khi xác nhận không còn evidence nào tham chiếu tệp đó.
+
 ### 4. Chạy ứng dụng
 
 **Terminal 1 — Backend:**
