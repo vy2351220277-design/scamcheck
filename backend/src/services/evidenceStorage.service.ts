@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import type { Buffer } from 'node:buffer';
 import { env } from '../config/env';
 
 function storageObjectPath(imagePath: string) {
