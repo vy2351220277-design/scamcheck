@@ -354,7 +354,33 @@ In Supabase, create a **private** Storage bucket whose name matches `SUPABASE_ST
 
 Set Vercel `VITE_MAX_FILE_SIZE=5242880` to match Render `MAX_FILE_SIZE=5242880`. Vercel Root Directory `frontend` uses `npm run build` and output directory `dist`; Render's Blueprint builds and starts from `backend`. Render runs the migration guard, `npx prisma migrate deploy`, and then the backend build. Existing local upload files are not copied to Supabase automatically and need a separate migration if they must appear in the hosted demo.
 
-Before applying production migrations, take a database backup, confirm the target without printing `DATABASE_URL`, run `npx prisma migrate status`, and review every pending SQL file. The legacy migration `20261117045000_collector_dedup_and_articles` deletes duplicate rows and is not run automatically by the new guard when AI data exists and that migration is pending. If it is pending and has no failed or partial attempt, run `npx prisma migrate resolve --applied 20261117045000_collector_dedup_and_articles` from the backend directory after reviewing the backup and migration history; the next Render build then applies the following row-preserving migration. Do not mark a failed or partially applied migration as applied without first reconciling its actual database changes. The replacement assigns unique `:legacy:<id>` keys to duplicate historical rows without deleting, merging, or truncating them. If the legacy migration is already applied, the guard permits deploy and the replacement remains additive. Do not use `prisma migrate reset` or `prisma db push` against production; verify migration status afterward.
+The Render build guard emits a structured, read-only migration diagnostic (migration states, required-column presence, and AI row count) without printing `DATABASE_URL` or credentials. If the legacy migration `20261117045000_collector_dedup_and_articles` is pending while AI rows exist, the build stops before `migrate deploy`. Take a database backup, inspect the diagnostic and the read-only SQL below in the PostgreSQL dashboard, then set `AI_DATA_PRESERVE_MIGRATION_APPROVED=true` in the Render service environment and redeploy. The guard rechecks that prerequisite migrations are applied and that the legacy migration has no failed/partial record or partial schema artifacts; only then does it mark the destructive legacy migration as applied and let `migrate deploy` apply the row-preserving replacement. Remove the approval variable after successful deployment. If the migration is failed, rolled back, partially applied, or status cannot be verified, do not set the flag; deployment remains blocked pending investigation.
+
+The replacement assigns unique `:legacy:<id>` keys to duplicate historical rows without deleting, merging, overwriting, or truncating them. If the legacy migration is already applied, the guard reports that state and the additive replacement can run. To inspect production status from the Supabase SQL Editor (read-only), use:
+
+```sql
+SELECT migration_name, started_at, finished_at, rolled_back_at
+FROM public."_prisma_migrations"
+WHERE migration_name IN (
+  '20260818100000_init',
+  '20260908031613_add_ai_analysis',
+  '20260921100000_add_watchlist_notifications',
+  '20261117045000_collector_dedup_and_articles',
+  '20261117045100_preserve_ai_collector_rows'
+)
+ORDER BY started_at;
+
+SELECT column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'ai_collected_data'
+ORDER BY ordinal_position;
+
+SELECT COUNT(*) AS ai_collected_data_rows
+FROM public.ai_collected_data;
+```
+
+Take and verify a production backup before approving any migration. Do not use `prisma migrate reset` or `prisma db push` against production.
 
 
 The Render server binds to `0.0.0.0` and `process.env.PORT`. The rewrites support same-origin API and upload requests, while a configured `VITE_API_URL` calls Render directly; in that case, Render CORS must allow the exact Vercel origin. `VITE_API_URL` is a public service URL, not a secret. Never put credentials or the Supabase service role key in a `VITE_*` variable. Update `FRONTEND_URL` if the Vercel production domain changes. Free Render services may sleep when idle, so the first request can take longer while the service wakes.
