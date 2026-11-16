@@ -16,6 +16,7 @@ WITH normalized AS (
     "id",
     "status"::TEXT AS "status",
     "collected_at",
+    "dedupe_key",
     "type"::TEXT || ':' || CASE
       WHEN "type" = 'PHONE' THEN
         CASE
@@ -29,12 +30,23 @@ WITH normalized AS (
     END AS "normalized_entity"
   FROM "ai_collected_data"
 ),
+candidate_keys AS (
+  SELECT
+    "id",
+    "status",
+    "collected_at",
+    COALESCE(
+      NULLIF(BTRIM("dedupe_key"), ''),
+      encode(digest("normalized_entity", 'sha256'), 'hex')
+    ) AS "candidate_key"
+  FROM normalized
+),
 ranked AS (
   SELECT
     "id",
-    encode(digest("normalized_entity", 'sha256'), 'hex') AS "entity_key",
+    "candidate_key",
     ROW_NUMBER() OVER (
-      PARTITION BY "normalized_entity"
+      PARTITION BY "candidate_key"
       ORDER BY
         CASE "status" WHEN 'APPROVED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
         "collected_at" DESC,
@@ -44,8 +56,8 @@ ranked AS (
 )
 UPDATE "ai_collected_data" AS item
 SET "dedupe_key" = CASE
-  WHEN ranked."duplicate_rank" = 1 THEN ranked."entity_key"
-  ELSE ranked."entity_key" || ':legacy:' || item."id"::TEXT
+  WHEN ranked."duplicate_rank" = 1 THEN ranked."candidate_key"
+  ELSE ranked."candidate_key" || ':legacy:' || item."id"::TEXT
 END
 FROM ranked
 WHERE item."id" = ranked."id";

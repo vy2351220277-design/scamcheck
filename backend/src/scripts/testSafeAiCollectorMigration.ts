@@ -14,6 +14,7 @@ assert.doesNotMatch(migration, /\bTRUNCATE\b|\bDROP\s+TABLE\b/i);
 assert.doesNotMatch(migration, /LEFT\s*\([^)]*content/i);
 assert.doesNotMatch(migration, /SET\s+"content"\s*=/i);
 assert.match(migration, /ADD COLUMN IF NOT EXISTS "dedupe_key" TEXT/);
+assert.match(migration, /NULLIF\(BTRIM\("dedupe_key"\), ''\)/);
 assert.match(migration, /':legacy:' \|\| item\."id"::TEXT/);
 assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS "ai_collected_data_dedupe_key_key"/);
 
