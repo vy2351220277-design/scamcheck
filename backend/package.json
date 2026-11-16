@@ -14,6 +14,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:migrate:guard": "tsx src/scripts/guardAiCollectorMigration.ts",
+    "db:migrate:approved": "tsx src/scripts/runApprovedMigrations.ts",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "seed:demo": "tsx prisma/seedDemo.ts",

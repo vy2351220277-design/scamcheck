@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci --include=dev && npx prisma generate && npm run db:migrate:guard && npx prisma migrate deploy && npm run build
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run db:migrate:guard && npm run db:migrate:approved && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -27,4 +27,6 @@ services:
       - key: MAX_FILE_SIZE
         value: 5242880
       - key: AI_COLLECTOR_SCHEDULER_ENABLED
+        value: "false"
+      - key: AI_MIGRATIONS_APPROVED
         value: "false"

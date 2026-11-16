@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { Prisma, PrismaClient } from '@prisma/client';
 import {
   getLegacyMigrationAction,
+  isMigrationExecutionApproved,
   LegacyMigrationState,
 } from '../ai_collector/migrationSafety';
 
@@ -70,6 +71,17 @@ async function main() {
   const [articlesTable] = await prisma.$queryRaw<Array<{ exists: boolean }>>`
     SELECT to_regclass('ai_collected_articles') IS NOT NULL AS "exists"
   `;
+  const requiredArticleColumns = ['url_key', 'url', 'source', 'processed_at', 'last_seen_at'];
+  const existingArticleColumns = articlesTable.exists
+    ? await prisma.$queryRaw<Array<{ column_name: string }>>`
+      SELECT "column_name"
+      FROM information_schema.columns
+      WHERE "table_schema" = current_schema() AND "table_name" = 'ai_collected_articles'
+    `
+    : [];
+  const missingArticleColumns = articlesTable.exists
+    ? requiredArticleColumns.filter((column) => !existingArticleColumns.some((item) => item.column_name === column))
+    : requiredArticleColumns;
   let aiDataRowCount = 0n;
 
   if (aiDataTable.exists) {
@@ -127,6 +139,7 @@ async function main() {
     prerequisitesApplied,
     operatorApproved: process.env[APPROVAL_VARIABLE] === 'true',
   });
+  const migrationsApproved = isMigrationExecutionApproved(process.env.AI_MIGRATIONS_APPROVED);
 
   console.log(JSON.stringify({
     level: 'info',
@@ -143,6 +156,9 @@ async function main() {
     missingAiColumns,
     missingBaseColumns,
     articlesTableExists: articlesTable.exists,
+    aiCollectedArticleColumnsPresent: existingArticleColumns.map(({ column_name }) => column_name),
+    missingArticleColumns,
+    migrationsApproved,
     action,
   }));
 
@@ -161,7 +177,44 @@ async function main() {
     );
   }
 
+  if (articlesTable.exists && missingArticleColumns.length > 0) {
+    throw new Error(
+      'Migration guard stopped deployment: ai_collected_articles exists with an incomplete schema. '
+      + 'Review the read-only migration diagnostic before changing the database.',
+    );
+  }
+
+  if (replacementMigrationState === 'applied' && (
+    !aiDataTable.exists
+    || missingAiColumns.length > 0
+    || !articlesTable.exists
+    || missingArticleColumns.length > 0
+  )) {
+    throw new Error(
+      'Migration guard stopped deployment: an applied replacement migration does not match the live schema. '
+      + 'Review the read-only migration diagnostic before changing the database.',
+    );
+  }
+
+  if (!migrationsApproved && (
+    !aiDataTable.exists
+    || replacementMigrationState !== 'applied'
+    || missingAiColumns.length > 0
+    || !articlesTable.exists
+  )) {
+    throw new Error(
+      'Migration guard stopped deployment because the database schema is not verified as current. '
+      + 'Review the diagnostic and approve a migration only after backup and production checks.',
+    );
+  }
+
   if (action === 'resolve_legacy') {
+    if (!migrationsApproved) {
+      throw new Error(
+        'Migration guard stopped deployment: AI_MIGRATIONS_APPROVED must be true before resolving a migration.',
+      );
+    }
+
     const executable = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const result = spawnSync(
       executable,

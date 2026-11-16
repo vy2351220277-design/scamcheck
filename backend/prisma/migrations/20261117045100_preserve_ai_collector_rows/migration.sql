@@ -52,7 +52,7 @@ ranked AS (
         "collected_at" DESC,
         "id" DESC
     ) AS "duplicate_rank"
-  FROM normalized
+  FROM candidate_keys
 )
 UPDATE "ai_collected_data" AS item
 SET "dedupe_key" = CASE
@@ -61,6 +61,42 @@ SET "dedupe_key" = CASE
 END
 FROM ranked
 WHERE item."id" = ranked."id";
+
+DO $$
+DECLARE
+  conflict_id INTEGER;
+  replacement_key TEXT;
+BEGIN
+  LOOP
+    SELECT duplicate."id"
+    INTO conflict_id
+    FROM (
+      SELECT
+        "id",
+        ROW_NUMBER() OVER (PARTITION BY "dedupe_key" ORDER BY "id") AS "duplicate_rank"
+      FROM "ai_collected_data"
+    ) AS duplicate
+    WHERE duplicate."duplicate_rank" > 1
+    ORDER BY duplicate."id"
+    LIMIT 1;
+
+    EXIT WHEN conflict_id IS NULL;
+
+    LOOP
+      replacement_key := 'legacy:' || conflict_id::TEXT || ':' ||
+        md5(random()::TEXT || clock_timestamp()::TEXT || conflict_id::TEXT);
+      EXIT WHEN NOT EXISTS (
+        SELECT 1
+        FROM "ai_collected_data"
+        WHERE "dedupe_key" = replacement_key
+      );
+    END LOOP;
+
+    UPDATE "ai_collected_data"
+    SET "dedupe_key" = replacement_key
+    WHERE "id" = conflict_id;
+  END LOOP;
+END $$;
 
 UPDATE "ai_collected_data"
 SET "content_hash" = encode(digest(

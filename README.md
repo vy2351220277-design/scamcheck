@@ -352,9 +352,19 @@ On Render configure `DATABASE_URL` with the connection string for the Supabase P
 
 In Supabase, create a **private** Storage bucket whose name matches `SUPABASE_STORAGE_BUCKET`. The application uploads with the server-side service role key and serves gallery images through one-hour signed URLs. Never add the service role key to Vercel or a `VITE_*` variable. No Supabase project, schema, bucket, or data is created or modified by the application setup steps in this repository.
 
-Set Vercel `VITE_MAX_FILE_SIZE=5242880` to match Render `MAX_FILE_SIZE=5242880`. Vercel Root Directory `frontend` uses `npm run build` and output directory `dist`; Render's Blueprint builds and starts from `backend`. Render runs the migration guard, `npx prisma migrate deploy`, and then the backend build. Existing local upload files are not copied to Supabase automatically and need a separate migration if they must appear in the hosted demo.
+Set Vercel `VITE_MAX_FILE_SIZE=5242880` to match Render `MAX_FILE_SIZE=5242880`. Vercel Root Directory `frontend` uses `npm run build` and output directory `dist`; Render's Blueprint builds and starts from `backend`. Render runs Prisma generation, the read-only migration guard, an approval-gated migration runner, and then the backend build. The Blueprint defaults `AI_MIGRATIONS_APPROVED=false`; a build never applies migrations unless an operator explicitly enables this variable. Existing local upload files are not copied to Supabase automatically and need a separate migration if they must appear in the hosted demo.
 
-The Render build guard emits a structured, read-only migration diagnostic (migration states, required-column presence, and AI row count) without printing `DATABASE_URL` or credentials. If the legacy migration `20261117045000_collector_dedup_and_articles` is pending while AI rows exist, the build stops before `migrate deploy`. Take a database backup, inspect the diagnostic and the read-only SQL below in the PostgreSQL dashboard, then set `AI_DATA_PRESERVE_MIGRATION_APPROVED=true` in the Render service environment and redeploy. The guard rechecks that prerequisite migrations are applied and that the legacy migration has no failed/partial record or partial schema artifacts; only then does it mark the destructive legacy migration as applied and let `migrate deploy` apply the row-preserving replacement. Remove the approval variable after successful deployment. If the migration is failed, rolled back, partially applied, or status cannot be verified, do not set the flag; deployment remains blocked pending investigation.
+The Render build guard emits a structured, read-only migration diagnostic (migration states, required-column presence, and AI row count) without printing `DATABASE_URL` or credentials. It also checks the `ai_collected_articles` columns. The guard stops the build when the live schema is partial, inconsistent with an applied migration, or not verified. The migration runner skips all SQL changes unless `AI_MIGRATIONS_APPROVED=true`.
+
+For production with existing AI rows and the legacy migration `20261117045000_collector_dedup_and_articles` still pending:
+
+1. Do not enable either approval variable yet. In Supabase SQL Editor, run the read-only queries below and save the result. Take and verify a restorable database backup from Supabase before any change.
+2. Confirm that all prerequisite migrations are applied, the legacy and replacement migrations have no failed/rolled-back records, and none of the legacy migration's partial schema artifacts exist. Record the row-count/ID/content checksum query below before migration.
+3. In the Render service environment, set both `AI_DATA_PRESERVE_MIGRATION_APPROVED=true` and `AI_MIGRATIONS_APPROVED=true`, then trigger a deploy. The guard rechecks production state. Only after its checks pass does it mark the unsafe legacy migration as applied; the runner then applies the row-preserving replacement. If any state is failed, rolled back, partial, or unknown, the guard stops and performs no migration.
+4. Confirm Render logs show the replacement migration succeeded. Re-run the read-only row-count/checksum query and compare it with the saved pre-migration result. Verify the migration rows and required columns.
+5. Test `GET /api/admin/ai-data?limit=50` with a valid admin session/JWT. Do not treat an unauthenticated `401` as success. Then set both approval variables back to `false` and redeploy.
+
+If the legacy migration is already applied and the replacement is pending, still take a backup, inspect the read-only diagnostic, set only `AI_MIGRATIONS_APPROVED=true` for the deploy, verify the result, then set it back to `false`. Never approve failed, rolled-back, partial, or unknown migration state. If the database is new and has no AI table/rows, the same migration approval is required to initialize its schema. Do not use Render Shell, `prisma migrate reset`, or `prisma db push` against production.
 
 The replacement assigns unique `:legacy:<id>` keys only where a dedupe key is missing or duplicated; other existing keys and all original AI record fields remain unchanged. It does not delete, merge, or truncate rows. If the legacy migration is already applied, the guard reports that state and the additive replacement can run. To inspect production status from the Supabase SQL Editor (read-only), use:
 
@@ -378,9 +388,23 @@ ORDER BY ordinal_position;
 
 SELECT COUNT(*) AS ai_collected_data_rows
 FROM public.ai_collected_data;
+
+SELECT
+  COUNT(*) AS row_count,
+  COUNT(DISTINCT id) AS unique_id_count,
+  MIN(id) AS min_id,
+  MAX(id) AS max_id,
+  md5(COALESCE(string_agg(
+    md5(jsonb_build_array(
+      id, type::text, value, content, source, source_url,
+      ai_score::text, status::text, collected_at, created_at
+    )::text),
+    '' ORDER BY id
+  ), '')) AS preserved_rows_checksum
+FROM public.ai_collected_data;
 ```
 
-Take and verify a production backup before approving any migration. Do not use `prisma migrate reset` or `prisma db push` against production.
+Save the checksum result before migration and compare it afterward. The migration only adds/backfills schema fields; the original row IDs and content are not modified. The checksum is a comparison aid, not a substitute for the backup.
 
 
 The Render server binds to `0.0.0.0` and `process.env.PORT`. The rewrites support same-origin API and upload requests, while a configured `VITE_API_URL` calls Render directly; in that case, Render CORS must allow the exact Vercel origin. `VITE_API_URL` is a public service URL, not a secret. Never put credentials or the Supabase service role key in a `VITE_*` variable. Update `FRONTEND_URL` if the Vercel production domain changes. Free Render services may sleep when idle, so the first request can take longer while the service wakes.

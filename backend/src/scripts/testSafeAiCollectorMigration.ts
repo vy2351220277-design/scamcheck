@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { getLegacyMigrationAction } from '../ai_collector/migrationSafety';
+import {
+  getLegacyMigrationAction,
+  isMigrationExecutionApproved,
+} from '../ai_collector/migrationSafety';
 
 const migrationPath = resolve(
   process.cwd(),
@@ -16,7 +19,13 @@ assert.doesNotMatch(migration, /SET\s+"content"\s*=/i);
 assert.match(migration, /ADD COLUMN IF NOT EXISTS "dedupe_key" TEXT/);
 assert.match(migration, /NULLIF\(BTRIM\("dedupe_key"\), ''\)/);
 assert.match(migration, /':legacy:' \|\| item\."id"::TEXT/);
+assert.match(migration, /ranked AS \([\s\S]*?FROM candidate_keys\s*\)/i);
+assert.match(migration, /ROW_NUMBER\(\) OVER \(PARTITION BY "dedupe_key" ORDER BY "id"\)/);
+assert.match(migration, /replacement_key := 'legacy:'[\s\S]*?WHERE "dedupe_key" = replacement_key/);
 assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS "ai_collected_data_dedupe_key_key"/);
+assert.equal(isMigrationExecutionApproved('true'), true);
+assert.equal(isMigrationExecutionApproved('false'), false);
+assert.equal(isMigrationExecutionApproved(undefined), false);
 
 const safePendingState = {
   legacyMigrationState: 'pending' as const,

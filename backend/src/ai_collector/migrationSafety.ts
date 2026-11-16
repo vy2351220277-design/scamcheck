@@ -2,6 +2,10 @@ export type LegacyMigrationState = 'applied' | 'pending' | 'failed' | 'rolled_ba
 
 export type LegacyMigrationAction = 'continue' | 'resolve_legacy' | 'block';
 
+export function isMigrationExecutionApproved(value: string | undefined) {
+  return value === 'true';
+}
+
 export function getLegacyMigrationAction(input: {
   legacyMigrationState: LegacyMigrationState;
   aiDataTableExists: boolean;
