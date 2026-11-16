@@ -1,0 +1,91 @@
+BEGIN;
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+ALTER TABLE "ai_collected_data"
+  ADD COLUMN IF NOT EXISTS "dedupe_key" TEXT,
+  ADD COLUMN IF NOT EXISTS "content_hash" TEXT,
+  ADD COLUMN IF NOT EXISTS "last_seen_at" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "occurrence_count" INTEGER NOT NULL DEFAULT 1;
+
+DROP INDEX IF EXISTS "ai_collected_data_dedupe_key_key";
+
+WITH normalized AS (
+  SELECT
+    "id",
+    "status"::TEXT AS "status",
+    "collected_at",
+    "type"::TEXT || ':' || CASE
+      WHEN "type" = 'PHONE' THEN
+        CASE
+          WHEN LEFT(regexp_replace("value", '[^0-9]', '', 'g'), 2) = '84'
+            AND LENGTH(regexp_replace("value", '[^0-9]', '', 'g')) = 11
+          THEN '0' || SUBSTRING(regexp_replace("value", '[^0-9]', '', 'g') FROM 3)
+          ELSE regexp_replace("value", '[^0-9]', '', 'g')
+        END
+      WHEN "type" = 'EMAIL' THEN LOWER(BTRIM("value"))
+      ELSE regexp_replace("value", '[^0-9]', '', 'g')
+    END AS "normalized_entity"
+  FROM "ai_collected_data"
+),
+ranked AS (
+  SELECT
+    "id",
+    encode(digest("normalized_entity", 'sha256'), 'hex') AS "entity_key",
+    ROW_NUMBER() OVER (
+      PARTITION BY "normalized_entity"
+      ORDER BY
+        CASE "status" WHEN 'APPROVED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
+        "collected_at" DESC,
+        "id" DESC
+    ) AS "duplicate_rank"
+  FROM normalized
+)
+UPDATE "ai_collected_data" AS item
+SET "dedupe_key" = CASE
+  WHEN ranked."duplicate_rank" = 1 THEN ranked."entity_key"
+  ELSE ranked."entity_key" || ':legacy:' || item."id"::TEXT
+END
+FROM ranked
+WHERE item."id" = ranked."id";
+
+UPDATE "ai_collected_data"
+SET "content_hash" = encode(digest(
+  LOWER(REGEXP_REPLACE(BTRIM("content"), '\s+', ' ', 'g')),
+  'sha256'
+), 'hex')
+WHERE "content_hash" IS NULL;
+
+UPDATE "ai_collected_data"
+SET "last_seen_at" = "collected_at"
+WHERE "last_seen_at" IS NULL;
+
+UPDATE "ai_collected_data"
+SET "occurrence_count" = 1
+WHERE "occurrence_count" IS NULL;
+
+ALTER TABLE "ai_collected_data"
+  ALTER COLUMN "dedupe_key" SET NOT NULL,
+  ALTER COLUMN "last_seen_at" SET NOT NULL,
+  ALTER COLUMN "last_seen_at" SET DEFAULT CURRENT_TIMESTAMP,
+  ALTER COLUMN "occurrence_count" SET NOT NULL,
+  ALTER COLUMN "occurrence_count" SET DEFAULT 1;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "ai_collected_data_dedupe_key_key"
+  ON "ai_collected_data"("dedupe_key");
+CREATE INDEX IF NOT EXISTS "ai_collected_data_content_hash_idx"
+  ON "ai_collected_data"("content_hash");
+
+CREATE TABLE IF NOT EXISTS "ai_collected_articles" (
+  "url_key" TEXT NOT NULL,
+  "url" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "processed_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "last_seen_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "ai_collected_articles_pkey" PRIMARY KEY ("url_key")
+);
+
+CREATE INDEX IF NOT EXISTS "ai_collected_articles_processed_at_idx"
+  ON "ai_collected_articles"("processed_at");
+
+COMMIT;
