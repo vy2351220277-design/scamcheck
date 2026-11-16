@@ -5,9 +5,11 @@ import { detectEntityType } from '../utils/helpers';
 
 interface HeaderSearchProps {
   onClose?: () => void;
+  showClearButton?: boolean;
+  placeholder?: string;
 }
 
-export default function HeaderSearch({ onClose }: HeaderSearchProps) {
+export default function HeaderSearch({ onClose, showClearButton = false, placeholder = 'Tìm SĐT, STK, email...' }: HeaderSearchProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ScamEntity[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,12 +66,21 @@ export default function HeaderSearch({ onClose }: HeaderSearchProps) {
     setOpen(false);
   };
 
+  const handleClear = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    requestIdRef.current += 1;
+    setQuery('');
+    setResults([]);
+    setLoading(false);
+    setOpen(false);
+  };
+
   return (
     <div className="header-search" ref={ref}>
-      <form onSubmit={handleSubmit}>
+      <form className={showClearButton && query ? 'has-clear' : ''} onSubmit={handleSubmit}>
         <input
           type="search"
-          placeholder="Tìm SĐT, STK, email..."
+          placeholder={placeholder}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -77,6 +88,13 @@ export default function HeaderSearch({ onClose }: HeaderSearchProps) {
           }}
           onFocus={() => query.length >= 2 && setOpen(true)}
         />
+        {showClearButton && query && (
+          <button type="button" className="header-search-clear" onClick={handleClear} aria-label="Xóa nội dung tìm kiếm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
         <button type="submit" className="header-search-btn" aria-label="Tìm kiếm">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
