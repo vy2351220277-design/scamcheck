@@ -27,6 +27,7 @@
     "test:collector-auth": "tsx src/scripts/testCollectorAuthorization.ts",
     "test:collector-relevance": "tsx src/scripts/testCollectorRelevance.ts",
     "test:admin-analytics": "tsx src/scripts/testAdminAnalytics.ts",
+    "test:admin-ai-data": "tsx src/scripts/testAdminAiDataService.ts",
     "test:report-validation": "tsx src/scripts/testReportValidation.ts",
     "test:login-rate-limit": "tsx src/scripts/testLoginRateLimit.ts",
     "test:cors": "tsx src/scripts/testCorsOrigins.ts",

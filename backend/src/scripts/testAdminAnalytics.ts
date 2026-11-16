@@ -129,6 +129,8 @@ async function main() {
 
     const forbidden = await request(baseUrl, userToken);
     assert.equal(forbidden.status, 403);
+    const forbiddenAiData = await request(baseUrl, userToken, '/api/admin/ai-data?limit=1');
+    assert.equal(forbiddenAiData.status, 403);
 
     const invalidDays = await request(baseUrl, adminToken, '/api/admin/analytics?days=14');
     assert.equal(invalidDays.status, 400);
@@ -155,6 +157,10 @@ async function main() {
     const pendingAiDataPayload = await pendingAiDataResponse.json() as { data?: { items?: Array<{ status: string }> } };
     assert.equal(pendingAiDataResponse.status, 200);
     assert.ok(pendingAiDataPayload.data?.items?.every((item) => item.status === 'PENDING'));
+    const invalidAiDataStatus = await request(baseUrl, adminToken, '/api/admin/ai-data?status=INVALID');
+    assert.equal(invalidAiDataStatus.status, 400);
+    const invalidAiDataPage = await request(baseUrl, adminToken, '/api/admin/ai-data?page=0');
+    assert.equal(invalidAiDataPage.status, 400);
 
     const unauthenticatedCollectorStatus = await fetch(`${baseUrl}/api/ai-collector/status`);
     assert.equal(unauthenticatedCollectorStatus.status, 401);

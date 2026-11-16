@@ -14,9 +14,31 @@ import { prisma } from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler, sendSuccess, parseId } from '../utils/helpers';
 import { createContentHash, createEntityKey, normalizeValue } from '../ai_collector/normalizer';
+import { queryAiDataPage } from '../services/adminAiData.service';
 import { getEntityRiskScore } from '../services/entityRisk.service';
 import { notifyEntityFollowers, notifyRiskScoreChange } from '../services/notification.service';
 import { getAdminAiAnalytics } from '../services/adminAnalytics.service';
+
+function getSafePrismaErrorDetails(error: unknown) {
+  if (!(error instanceof Error)) return { name: 'UnknownError' };
+
+  const candidate = error as Error & { code?: unknown; meta?: unknown };
+  const details: Record<string, unknown> = { name: candidate.name };
+  if (typeof candidate.code === 'string') details.code = candidate.code;
+  if (candidate.meta && typeof candidate.meta === 'object') {
+    const meta = candidate.meta as Record<string, unknown>;
+    const safeMeta: Record<string, string | string[]> = {};
+    for (const key of ['modelName', 'table', 'column', 'constraint', 'target']) {
+      const value = meta[key];
+      if (typeof value === 'string') safeMeta[key] = value;
+      else if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {
+        safeMeta[key] = value;
+      }
+    }
+    if (Object.keys(safeMeta).length > 0) details.meta = safeMeta;
+  }
+  return details;
+}
 
 function mergeAiText(existing: string, incoming: string) {
   const parts = new Set(
@@ -341,26 +363,34 @@ export const getVotes = asyncHandler(async (req: AuthRequest, res: Response) => 
 
 export const getAiData = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { status, page = '1', limit = '20' } = req.query;
-  const pageNum = Math.max(1, parseInt(page as string, 10));
-  const limitNum = Math.min(50, Math.max(1, parseInt(limit as string, 10)));
-  const skip = (pageNum - 1) * limitNum;
+  const pageNum = Number(page);
+  const limitNum = Number(limit);
 
-  const where = status ? { status: status as AiDataStatus } : {};
-
-  const [items, total] = await Promise.all([
-    prisma.aiCollectedData.findMany({
-      where,
-      skip,
-      take: limitNum,
-      orderBy: { collectedAt: 'desc' },
-    }),
-    prisma.aiCollectedData.count({ where }),
-  ]);
-
-  sendSuccess(res, {
-    items,
-    pagination: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
-  });
+  try {
+    const data = await queryAiDataPage({
+      findMany: (args) => prisma.aiCollectedData.findMany(args),
+      count: (args) => prisma.aiCollectedData.count(args),
+    }, {
+      status: status as AiDataStatus | undefined,
+      page: pageNum,
+      limit: limitNum,
+    });
+    sendSuccess(res, data);
+  } catch (error) {
+    const details = getSafePrismaErrorDetails(error);
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'admin.ai_data_query_failed',
+      method: req.method,
+      path: req.path,
+      adminUserId: req.user?.id,
+      status: status || null,
+      page: pageNum,
+      limit: limitNum,
+      error: details,
+    }));
+    throw error;
+  }
 });
 
 export const rejectAiData = asyncHandler(async (req: AuthRequest, res: Response) => {

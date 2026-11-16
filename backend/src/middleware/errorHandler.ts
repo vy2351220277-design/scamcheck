@@ -42,7 +42,31 @@ export function errorHandler(
     return res.status(400).json({ success: false, message: 'JSON không hợp lệ' });
   }
 
-  console.error('Unhandled error:', err);
+  const errorDetails: Record<string, unknown> = { name: err.name };
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    errorDetails.code = err.code;
+    if (err.meta && typeof err.meta === 'object') {
+      const meta = err.meta as Record<string, unknown>;
+      const safeMeta: Record<string, string | string[]> = {};
+      for (const key of ['modelName', 'table', 'column', 'constraint', 'target']) {
+        const value = meta[key];
+        if (typeof value === 'string') safeMeta[key] = value;
+        else if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {
+          safeMeta[key] = value;
+        }
+      }
+      if (Object.keys(safeMeta).length > 0) errorDetails.meta = safeMeta;
+    }
+  }
+  const request = _req as Request & { user?: { id?: number } };
+  console.error(JSON.stringify({
+    level: 'error',
+    event: 'http.unhandled_error',
+    method: _req.method,
+    path: _req.path,
+    userId: request.user?.id,
+    error: errorDetails,
+  }));
 
   return res.status(500).json({
     success: false,

@@ -88,7 +88,15 @@ router.patch(
 );
 
 // AI Collected Data
-router.get('/ai-data', adminController.getAiData);
+router.get(
+  '/ai-data',
+  validate([
+    query('status').optional().isIn(['PENDING', 'APPROVED', 'REJECTED']),
+    query('page').optional().isInt({ min: 1 }),
+    query('limit').optional().isInt({ min: 1, max: 50 }),
+  ]),
+  adminController.getAiData,
+);
 router.post('/ai-data', validate(createAiDataValidation), adminController.createAiData);
 router.post('/ai-data/:id/approve', validate(entityIdParam), adminController.approveAiData);
 router.post('/ai-data/:id/reject', validate(entityIdParam), adminController.rejectAiData);
