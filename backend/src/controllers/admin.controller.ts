@@ -13,7 +13,7 @@ import {
 import { prisma } from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { AppError, asyncHandler, sendSuccess, parseId } from '../utils/helpers';
-import { normalizeValue } from '../ai_collector/normalizer';
+import { createContentHash, createEntityKey, normalizeValue } from '../ai_collector/normalizer';
 import { getEntityRiskScore } from '../services/entityRisk.service';
 import { notifyEntityFollowers, notifyRiskScoreChange } from '../services/notification.service';
 import { getAdminAiAnalytics } from '../services/adminAnalytics.service';
@@ -384,58 +384,51 @@ export const rejectAiData = asyncHandler(async (req: AuthRequest, res: Response)
 
 async function persistAiData(req: AuthRequest, res: Response) {
   const { type, value, content, source, sourceUrl, aiScore, aiAnalysis, collectedAt } = req.body;
-  const normalizedValue = normalizeValue(type as EntityType, value);
-
-  const approved = await prisma.aiCollectedData.findFirst({
-    where: {
-      type: type as EntityType,
-      value: normalizedValue,
-      status: AiDataStatus.APPROVED,
-    },
-    orderBy: { collectedAt: 'desc' },
-  });
-
-  if (approved) {
-    sendSuccess(res, approved, 'Dữ liệu đã được duyệt trước đó và được giữ nguyên');
-    return;
-  }
-
-  const existing = await prisma.aiCollectedData.findFirst({
-    where: {
-      type: type as EntityType,
-      value: normalizedValue,
-      status: AiDataStatus.PENDING,
-    },
-    orderBy: { collectedAt: 'desc' },
-  });
+  const entityType = type as EntityType;
+  const normalizedValue = normalizeValue(entityType, value);
+  const dedupeKey = createEntityKey(entityType, normalizedValue);
+  const seenAt = collectedAt ? new Date(collectedAt) : new Date();
+  const existing = await prisma.aiCollectedData.findUnique({ where: { dedupeKey } });
 
   if (existing) {
+    const reviewed = existing.status !== AiDataStatus.PENDING;
+    const mergedContent = reviewed ? existing.content : mergeAiText(existing.content, content);
     const data = await prisma.aiCollectedData.update({
       where: { id: existing.id },
       data: {
-        content: mergeAiText(existing.content, content),
         source: mergeNullableCsv(existing.source, source) || existing.source,
         sourceUrl: mergeNullableCsv(existing.sourceUrl, sourceUrl),
-        aiScore: aiScore || existing.aiScore,
-        ...(aiAnalysis !== undefined && { aiAnalysis: aiAnalysis as Prisma.InputJsonValue }),
-        collectedAt: collectedAt ? new Date(collectedAt) : new Date(),
+        lastSeenAt: seenAt,
+        occurrenceCount: { increment: 1 },
+        ...(reviewed ? {} : {
+          content: mergedContent,
+          contentHash: createContentHash(mergedContent),
+          aiScore: aiScore || existing.aiScore,
+          ...(aiAnalysis !== undefined && { aiAnalysis: aiAnalysis as Prisma.InputJsonValue }),
+          collectedAt: seenAt,
+        }),
       },
     });
 
-    sendSuccess(res, data, 'Dữ liệu AI đã được gom trùng');
+    sendSuccess(res, data, reviewed
+      ? 'Dữ liệu đã được duyệt hoặc từ chối trước đó; chỉ cập nhật nguồn và lần xuất hiện gần nhất'
+      : 'Dữ liệu AI đã được gom trùng');
     return;
   }
 
   const data = await prisma.aiCollectedData.create({
     data: {
-      type: type as EntityType,
+      type: entityType,
       value: normalizedValue,
+      dedupeKey,
+      contentHash: createContentHash(content),
       content,
       source,
       sourceUrl: sourceUrl || null,
       aiScore: aiScore || 'MEDIUM',
       aiAnalysis: aiAnalysis ? aiAnalysis as Prisma.InputJsonValue : Prisma.JsonNull,
-      collectedAt: collectedAt ? new Date(collectedAt) : new Date(),
+      collectedAt: seenAt,
+      lastSeenAt: seenAt,
       status: AiDataStatus.PENDING,
     },
   });
@@ -449,7 +442,7 @@ export const ingestAiData = asyncHandler(async (req: AuthRequest, res: Response)
   const { classification, aiScore, aiAnalysis } = req.body;
   const validAnalysis = aiAnalysis
     && typeof aiAnalysis === 'object'
-    && Number(aiAnalysis.confidence) >= 60
+    && Number(aiAnalysis.confidence) >= 50
     && Array.isArray(aiAnalysis.reasons)
     && aiAnalysis.reasons.length > 0
     && Array.isArray(aiAnalysis.evidenceSnippets)

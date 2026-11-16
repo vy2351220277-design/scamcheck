@@ -10,6 +10,7 @@ import { prisma } from '../config/database';
 import { signToken } from '../utils/jwt';
 import { AiCollectorRepository } from '../ai_collector/repository';
 import { ScoredSignal } from '../ai_collector/types';
+import { createEntityKey } from '../ai_collector/normalizer';
 import { findCleanupCandidates, runLegacyPendingCleanup } from './cleanupLegacyPendingAiData';
 
 const pngBuffer = Buffer.from(
@@ -168,6 +169,7 @@ async function main() {
       data: {
         type: EntityType.PHONE,
         value: approvedValue,
+        dedupeKey: createEntityKey(EntityType.PHONE, approvedValue),
         content: 'Approved immutable content.',
         source: 'APPROVED_SOURCE',
         sourceUrl: 'https://example.test/approved',
@@ -200,8 +202,10 @@ async function main() {
     assert.equal(duplicateResult.duplicateCount, 1);
     const approvedAfter = await prisma.aiCollectedData.findUniqueOrThrow({ where: { id: approved.id } });
     assert.equal(approvedAfter.content, approved.content);
-    assert.equal(approvedAfter.source, approved.source);
-    assert.equal(approvedAfter.sourceUrl, approved.sourceUrl);
+    assert.match(approvedAfter.source, /NEW_SOURCE/);
+    assert.match(approvedAfter.sourceUrl || '', /example\.test\/new/);
+    assert.equal(approvedAfter.occurrenceCount, approved.occurrenceCount + 1);
+    assert.ok(approvedAfter.lastSeenAt.getTime() >= approved.collectedAt.getTime());
     assert.equal(approvedAfter.aiScore, approved.aiScore);
     assert.deepEqual(approvedAfter.aiAnalysis, approved.aiAnalysis);
     assert.equal(approvedAfter.collectedAt.getTime(), approved.collectedAt.getTime());

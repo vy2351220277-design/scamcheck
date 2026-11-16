@@ -292,8 +292,12 @@ export default function AdminPage() {
             ['Thu thập', scanResult.summary.collectedCount],
             ['Trích xuất', scanResult.summary.extractedCount],
             ['Liên quan', scanResult.summary.relevantCount],
+            ['Trang tải được', scanResult.summary.pagesSucceeded],
+            ['Trang lỗi', scanResult.summary.pagesFailed],
+            ['Độ tin cậy thấp', scanResult.summary.lowConfidenceCount],
             ['Mới chờ duyệt', scanResult.summary.savedCount],
             ['Trùng lặp', scanResult.summary.duplicateCount],
+            ['Lỗi bản ghi', scanResult.summary.errorCount],
             ['Bỏ qua', scanResult.summary.skippedCount],
           ].map(([label, value]) => <div key={label as string}><strong>{String(value)}</strong><span>{label}</span></div>)}</div>{(scanResult.summary.failedSources.length > 0 || scanResult.summary.unavailableSources.length > 0) && <div className="collector-source-notes">{scanResult.summary.failedSources.length > 0 && <p><strong>Nguồn lỗi:</strong> {scanResult.summary.failedSources.map((source) => source.source).join(', ')}</p>}{scanResult.summary.unavailableSources.length > 0 && <p><strong>Không có dữ liệu khả dụng:</strong> {scanResult.summary.unavailableSources.map((source) => source.source).join(', ')}</p>}</div>}{scanResult.summary.savedCount === 0 && <p className="collector-no-new">Không có bản ghi mới. Kết quả trên cho biết dữ liệu trùng, không liên quan hoặc nguồn chưa khả dụng.</p>}</section>}
           {!aiLoading && !aiError && visibleAiData.length === 0 && <EmptyState icon="✓" title="Không có dữ liệu AI phù hợp" description="Hãy thử chọn trạng thái khác hoặc làm mới dữ liệu." />}

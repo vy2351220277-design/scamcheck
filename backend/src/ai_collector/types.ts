@@ -41,8 +41,12 @@ export interface CollectorAdapter {
 
 export interface CollectorSourceResult {
   source: string;
+  enabled?: boolean;
   status: CollectorSourceStatus;
   collectedCount: number;
+  pagesSucceeded?: number;
+  pagesFailed?: number;
+  httpStatusCounts?: Record<string, number>;
   error?: string;
 }
 
@@ -73,7 +77,9 @@ export interface CollectorRunStats {
   collectedCount: number;
   extractedCount: number;
   relevantCount: number;
+  lowConfidenceCount: number;
   duplicateCount: number;
+  errorCount: number;
   pendingCount: number;
   savedCount: number;
   skippedCount: number;

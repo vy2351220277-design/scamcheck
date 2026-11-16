@@ -10,10 +10,8 @@ import { deduplicateSignals } from './deduplicator';
 import { extractSignals } from './extractor';
 import { AiCollectorRepository, isPersistableSignal } from './repository';
 import { scoreSignals } from './scorer';
-import { getCollectorMode, getConfiguredCollectorSource } from './config';
+import { getCollectorIntervalMs, getCollectorMode, getConfiguredCollectorSource } from './config';
 import { CollectedItem, CollectorAdapter, CollectorName, CollectorRunResult, CollectorRunStats, CollectorSourceResult } from './types';
-
-const eightHoursMs = 8 * 60 * 60 * 1000;
 
 function logSourceMetrics(collected: CollectedItem[], classified: ReturnType<typeof classifySignals>, uniqueSignals: ReturnType<typeof deduplicateSignals>['signals']) {
   const sourceNames = new Set(collected.map((item) => item.source));
@@ -40,7 +38,9 @@ export class AiCollectorService {
     collectedCount: 0,
     extractedCount: 0,
     relevantCount: 0,
+    lowConfidenceCount: 0,
     duplicateCount: 0,
+    errorCount: 0,
     pendingCount: 0,
     savedCount: 0,
     skippedCount: 0,
@@ -91,6 +91,7 @@ export class AiCollectorService {
         } else {
           sourceResults.push({
             source: adapter.name.toUpperCase(),
+            enabled: true,
             status: adapterItems.length > 0 ? 'SUCCESS' : 'EMPTY',
             collectedCount: adapterItems.length,
           });
@@ -99,11 +100,14 @@ export class AiCollectorService {
         const message = error instanceof Error ? error.message : 'Unknown collector error';
         console.warn(`[AI Collector] source=${adapter.name} failed`, message);
         collectedGroups.push([]);
-        sourceResults.push({ source: adapter.name.toUpperCase(), status: 'FAILED', collectedCount: 0, error: message });
+        sourceResults.push({ source: adapter.name.toUpperCase(), enabled: true, status: 'FAILED', collectedCount: 0, error: message });
       }
     }
     const collected = collectedGroups.flat();
-    const extracted = extractSignals(collected);
+    const cleaned = collected
+      .map((item) => ({ ...item, title: item.title?.trim(), content: item.content.trim() }))
+      .filter((item) => Boolean(item.title || item.content));
+    const extracted = extractSignals(cleaned);
     const classified = classifySignals(extracted);
     const eligible = classified
       .filter((signal) => signal.classification === 'RELEVANT')
@@ -112,10 +116,12 @@ export class AiCollectorService {
         content: cleanSignalContent(signal.content, signal.value, signal.context),
       }));
     const { signals: uniqueSignals, duplicateCount } = deduplicateSignals(eligible);
-    logSourceMetrics(collected, classified, uniqueSignals);
+    logSourceMetrics(cleaned, classified, uniqueSignals);
     const scored = scoreSignals(uniqueSignals);
+    const lowConfidenceCount = scored.filter((signal) => (signal.aiAnalysis?.confidence || 0) < 50).length;
     const saveCandidates = scored.filter(isPersistableSignal);
     const saved = await this.repository.savePending(saveCandidates);
+    await this.repository.markArticlesProcessed(collected, saved.failedSourceUrls);
     const pendingCount = await prisma.aiCollectedData.count({ where: { status: AiDataStatus.PENDING } });
 
     this.stats = {
@@ -123,12 +129,14 @@ export class AiCollectorService {
       configuredSource: getConfiguredCollectorSource(),
       activeSource: source,
       lastRun: new Date(),
-      nextRun: new Date(Date.now() + eightHoursMs),
+      nextRun: new Date(Date.now() + getCollectorIntervalMs()),
       isRunning: false,
       collectedCount: collected.length,
       extractedCount: extracted.length,
       relevantCount: eligible.length,
+      lowConfidenceCount,
       duplicateCount: duplicateCount + saved.duplicateCount,
+      errorCount: saved.errorCount,
       pendingCount,
       savedCount: saved.savedCount,
       skippedCount: classified.length - saveCandidates.length,
@@ -136,7 +144,7 @@ export class AiCollectorService {
     };
 
     console.log(
-      `[AI Collector] Job finished. source=${source} saved=${this.stats.savedCount} duplicates=${this.stats.duplicateCount} pending=${this.stats.pendingCount} finishedAt=${this.stats.lastRun?.toISOString()} nextRun=${this.stats.nextRun?.toISOString()}`
+      `[AI Collector] Summary sources=${sourceResults.filter((item) => item.enabled !== false).length}/${sourceResults.length} pagesSucceeded=${sourceResults.reduce((sum, item) => sum + (item.pagesSucceeded || 0), 0)} pagesFailed=${sourceResults.reduce((sum, item) => sum + (item.pagesFailed || 0), 0)} rawPosts=${collected.length} cleanedPosts=${cleaned.length} extracted=${extracted.length} lowConfidence=${lowConfidenceCount} duplicates=${this.stats.duplicateCount} saved=${this.stats.savedCount} errors=${this.stats.errorCount} pending=${this.stats.pendingCount} finishedAt=${this.stats.lastRun?.toISOString()} nextRun=${this.stats.nextRun?.toISOString()}`
     );
 
     return {
