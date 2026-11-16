@@ -341,11 +341,11 @@ npm run test:step5
 
 ## Free demo deployment (Vercel + Render + Supabase)
 
-The frontend calls the relative `/api` and `/uploads` paths. Keep these same-origin paths in production and use the Vercel rewrite template after the Render service exists:
+The frontend uses `VITE_API_URL` when it is configured and falls back to relative `/api` requests otherwise. `frontend/vercel.json` rewrites API and upload requests to the Render service and sends SPA routes (for example, `/admin/ai-data`) to `index.html`.
 
 1. Import the repository into Vercel and set the project Root Directory to `frontend`.
 2. Create the Render Blueprint from the repository root using `render.yaml`, then configure its prompted secrets and URLs in Render.
-3. Copy `frontend/vercel.rewrites.template.json` to `frontend/vercel.json`. Replace both `REPLACE_WITH_RENDER_ORIGIN` values with the Render service origin (for example, the origin shown by Render, without a trailing slash). Do not deploy the template unchanged.
+3. Check that the Render origin in `frontend/vercel.json` matches the Render service URL. If the Render hostname changes, update both rewrite destinations and the Vercel `VITE_API_URL` value (if set), then redeploy the frontend.
 4. Deploy Vercel. Set Render `FRONTEND_URL` to the exact Vercel production origin, then redeploy Render if that value changes.
 
 On Render configure `DATABASE_URL` with the connection string for the Supabase PostgreSQL project, `JWT_SECRET` (at least 32 characters; Render can generate it), `FRONTEND_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET`. Keep the service role key in Render only. Set `STORAGE_DRIVER=supabase`; the Blueprint already selects this for production. `AI_COLLECTOR_SCHEDULER_ENABLED` defaults to false for the demo. Collector endpoints remain protected by Admin JWT; an optional `AI_COLLECTOR_API_KEY` is server-side only.
@@ -355,7 +355,7 @@ In Supabase, create a **private** Storage bucket whose name matches `SUPABASE_ST
 Set Vercel `VITE_MAX_FILE_SIZE=5242880` to match Render `MAX_FILE_SIZE=5242880`. Vercel Root Directory `frontend` uses `npm run build` and output directory `dist`; Render's Blueprint builds and starts from `backend`. After verifying `DATABASE_URL` points to the intended Supabase project, apply the existing migrations from the Render Shell with `npx prisma migrate deploy`; `render.yaml` does not run migrations automatically. Existing local upload files are not copied to Supabase automatically and need a separate migration if they must appear in the hosted demo.
 
 
-The Render server binds to `0.0.0.0` and `process.env.PORT`. Vercel's `/api/*` and `/uploads/*` rewrites keep browser requests same-origin, allowing the existing secure production cookie and bearer-token auth to work without exposing the Render URL in the frontend bundle. Update `FRONTEND_URL` if the Vercel production domain changes. Free Render services may sleep when idle, so the first request can take longer while the service wakes.
+The Render server binds to `0.0.0.0` and `process.env.PORT`. The rewrites support same-origin API and upload requests, while a configured `VITE_API_URL` calls Render directly; in that case, Render CORS must allow the exact Vercel origin. `VITE_API_URL` is a public service URL, not a secret. Never put credentials or the Supabase service role key in a `VITE_*` variable. Update `FRONTEND_URL` if the Vercel production domain changes. Free Render services may sleep when idle, so the first request can take longer while the service wakes.
 
 ## Local demo accounts
 
