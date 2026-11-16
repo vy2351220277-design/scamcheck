@@ -96,6 +96,10 @@ export default function Header() {
           <span className="logo-text">SCAMCHECK</span>
         </Link>
 
+        <div className="header-search-wrap header-search-wrap-mobile">
+          <HeaderSearch onClose={() => setMenuOpen(false)} showClearButton placeholder="Tìm SĐT, STK, email..." />
+        </div>
+
         <button type="button" className="mobile-menu-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={menuOpen}>
           {menuOpen ? (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -112,7 +116,7 @@ export default function Header() {
             {user && <NavLink to="/watchlist" onClick={() => setMenuOpen(false)}>Theo dõi</NavLink>}
             {isAdmin && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>Admin Dashboard</NavLink>}
           </nav>
-          <div className="header-search-wrap">
+          <div className="header-search-wrap header-search-wrap-desktop">
             <HeaderSearch onClose={() => setMenuOpen(false)} />
           </div>
         </div>
