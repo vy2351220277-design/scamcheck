@@ -1,12 +1,9 @@
 import { SourceType } from '@prisma/client';
 import { CollectedItem, CollectorAdapter } from '../types';
 import { cleanContent } from '../content_extractor';
+import { AiCollectorRepository } from '../repository';
+import { Fetcher, PublicSourceClient } from './public_source_client';
 
-type FetchResponse = { ok: boolean; status: number; contentType: string; text(): Promise<string> };
-type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<FetchResponse>;
-
-const userAgent = 'SCAMCHECK-AI-Collector/1.0 (+public-source-only)';
-const timeoutMs = 10000;
 const maxPagesPerSource = 6;
 
 function stripHtml(value: string) {
@@ -52,45 +49,17 @@ function resolveLinks(html: string, pageUrl: string) {
   return Array.from(links.entries());
 }
 
-function robotsAllows(robots: string, targetUrl: string) {
-  const lines = robots.split(/\r?\n/).map((line) => line.split('#')[0].trim());
-  let applies = false;
-  let rules: { allow: boolean; path: string }[] = [];
-  for (const line of lines) {
-    const [key, rawValue = ''] = line.split(':', 2);
-    const value = rawValue.trim();
-    if (key.toLowerCase() === 'user-agent') {
-      if (applies && rules.length) break;
-      applies = value === '*' || value.toLowerCase() === userAgent.toLowerCase();
-      rules = [];
-    } else if (applies && (key.toLowerCase() === 'allow' || key.toLowerCase() === 'disallow') && value) {
-      rules.push({ allow: key.toLowerCase() === 'allow', path: value.replace(/\\$$/, '') });
-    }
-  }
-  const path = new URL(targetUrl).pathname;
-  const matches = rules.filter((rule) => path.startsWith(rule.path)).sort((a, b) => b.path.length - a.path.length);
-  return matches[0]?.allow !== false;
-}
-
 export abstract class WebsiteSourceAdapter implements CollectorAdapter {
   abstract readonly name: 'website';
   protected abstract readonly sourceName: string;
   protected abstract readonly seedUrls: string[];
   protected abstract readonly relevancePattern: RegExp;
-  private readonly fetcher: Fetcher;
-  private readonly checkedRobots = new Map<string, string | null>();
+  private readonly client: PublicSourceClient;
+  private readonly repository = new AiCollectorRepository();
   private encounteredUnavailable = false;
 
   constructor(fetcher?: Fetcher) {
-    this.fetcher = fetcher || (async (url, init) => {
-      const response = await fetch(url, init);
-      return {
-        ok: response.ok,
-        status: response.status,
-        contentType: response.headers.get('content-type') || '',
-        text: () => response.text(),
-      };
-    });
+    this.client = new PublicSourceClient(fetcher);
   }
 
   async collect(): Promise<CollectedItem[]> {
@@ -109,6 +78,7 @@ export abstract class WebsiteSourceAdapter implements CollectorAdapter {
       for (const [url, hint] of resolveLinks(page.html, page.url)) {
         if (collected.length >= maxPagesPerSource || visited.has(url) || !this.relevancePattern.test(hint)) continue;
         visited.add(url);
+        if (await this.repository.isArticleProcessed(url)) continue;
         const linkedPage = await this.readPublicPage(url);
         if (linkedPage) this.addItem(collected, linkedPage.url, linkedPage.html, linkedPage.title);
       }
@@ -123,9 +93,13 @@ export abstract class WebsiteSourceAdapter implements CollectorAdapter {
     return this.encounteredUnavailable ? 'UNAVAILABLE' as const : 'AVAILABLE' as const;
   }
 
+  getHttpMetrics() {
+    return this.client.getMetrics();
+  }
+
   private addItem(collected: CollectedItem[], url: string, html: string, title: string | null) {
     const cleaned = cleanContent(html, title);
-    if (cleaned.content.length < 20 || (!this.relevancePattern.test(cleaned.content) && !this.relevancePattern.test(cleaned.title))) return;
+    if (cleaned.content.length < 20) return;
     collected.push({
       id: `${this.sourceName}-${url}`,
       title: cleaned.title,
@@ -140,21 +114,7 @@ export abstract class WebsiteSourceAdapter implements CollectorAdapter {
 
   private async readPublicPage(url: string) {
     try {
-      const target = new URL(url);
-      const robotsUrl = `${target.origin}/robots.txt`;
-      let robots = this.checkedRobots.get(target.origin);
-      if (robots === undefined) {
-        const response = await this.request(robotsUrl);
-        robots = response?.ok ? await response.text() : null;
-        this.checkedRobots.set(target.origin, robots);
-      }
-      if (robots && !robotsAllows(robots, url)) {
-        this.encounteredUnavailable = true;
-        console.warn(`[${this.sourceName}] SOURCE_DISABLED robots disallows ${url}`);
-        console.warn(`[${this.sourceName}] ERROR robots disallows public URL`);
-        return null;
-      }
-      const response = await this.request(url);
+      const response = await this.client.get(url);
       if (!response) {
         this.encounteredUnavailable = true;
         console.warn(`[${this.sourceName}] SOURCE_UNAVAILABLE ${url}`);
@@ -177,22 +137,6 @@ export abstract class WebsiteSourceAdapter implements CollectorAdapter {
       return null;
     }
   }
-
-  private async request(url: string) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        return await this.fetcher(url, { headers: { 'User-Agent': userAgent, Accept: 'text/html,text/plain,application/xml' }, signal: controller.signal });
-      } catch (error) {
-        if (attempt === 1) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    return null;
-  }
 }
 
-export type { Fetcher, FetchResponse };
+export type { Fetcher, FetchResponse } from './public_source_client';

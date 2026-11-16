@@ -20,6 +20,7 @@ import { createEntityWithReport, createReport } from '../controllers/reports.con
 import { voteEntity } from '../controllers/entities.controller';
 import { approveAiData, updateReportStatus } from '../controllers/admin.controller';
 import { notifyEntityFollowers } from '../services/notification.service';
+import { createEntityKey } from '../ai_collector/normalizer';
 
 type Handler = (req: never, res: never, next: (error?: unknown) => void) => void;
 
@@ -181,6 +182,7 @@ async function main() {
       data: {
         type: aiEntity.type,
         value: aiEntity.value,
+        dedupeKey: createEntityKey(aiEntity.type, aiEntity.value),
         content: 'AI approved content for Step 5 integration testing.',
         source: `STEP5_${stamp}`,
         sourceUrl: `https://ai.example.test/${prefix}`,

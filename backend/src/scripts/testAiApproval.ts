@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AiDataStatus, AiScore, EntityStatus, EntityType, Prisma } from '@prisma/client';
 import { approveAiData } from '../controllers/admin.controller';
 import { prisma } from '../config/database';
+import { createEntityKey } from '../ai_collector/normalizer';
 
 async function main() {
   const value = `099${Date.now().toString().slice(-7)}`;
@@ -16,6 +17,7 @@ async function main() {
     data: {
       type: EntityType.PHONE,
       value,
+      dedupeKey: createEntityKey(EntityType.PHONE, value),
       content: `Cảnh báo số ${value} giả danh nhân viên ngân hàng, yêu cầu OTP.`,
       source: 'AI_APPROVAL_TEST',
       sourceUrl: null,

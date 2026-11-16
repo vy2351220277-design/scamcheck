@@ -15,12 +15,16 @@ export const runAiCollector = asyncHandler(async (req: Request, res: Response) =
   sendSuccess(res, {
     stats: result.stats,
     summary: {
-      sourceCount: result.stats.sourceResults.length,
+      sourceCount: result.stats.sourceResults.filter((item) => item.enabled !== false).length,
       collectedCount: result.stats.collectedCount,
       extractedCount: result.stats.extractedCount,
       relevantCount: result.stats.relevantCount,
+      lowConfidenceCount: result.stats.lowConfidenceCount,
+      pagesSucceeded: result.stats.sourceResults.reduce((sum, item) => sum + (item.pagesSucceeded || 0), 0),
+      pagesFailed: result.stats.sourceResults.reduce((sum, item) => sum + (item.pagesFailed || 0), 0),
       savedCount: result.stats.savedCount,
       duplicateCount: result.stats.duplicateCount,
+      errorCount: result.stats.errorCount,
       skippedCount: result.stats.skippedCount,
       failedSources: result.stats.sourceResults.filter((item) => item.status === 'FAILED'),
       unavailableSources: result.stats.sourceResults.filter((item) => item.status === 'EMPTY'),

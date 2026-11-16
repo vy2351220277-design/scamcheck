@@ -42,6 +42,31 @@ const irrelevantKeywords = [
   'support email',
 ];
 
+const officialContactKeywords = [
+  'tong dai',
+  'ttcskh',
+  'xac minh giao dich',
+  'so dien thoai xac minh',
+  'hotline',
+  'cham soc khach hang',
+  'customer support',
+];
+
+const directScamKeywords = [
+  'gia danh',
+  'mao danh',
+  'gia mao',
+  'yeu cau chuyen tien',
+  'chuyen tien truoc',
+  'mat tien',
+  'chiem doat',
+  'phishing',
+  'yeu cau otp',
+  'cung cap otp',
+  'link gia',
+  'tai khoan gia',
+];
+
 const analysisRules: { type: ScamType; reason: string; keywords: string[] }[] = [
   { type: 'BANK_IMPERSONATION', reason: 'Giả danh nhân viên ngân hàng', keywords: ['gia danh nhan vien ngan hang', 'nhan vien ngan hang'] },
   { type: 'POLICE_IMPERSONATION', reason: 'Giả danh công an hoặc cơ quan chức năng', keywords: ['gia danh cong an', 'cong an', 'co quan chuc nang'] },
@@ -137,7 +162,13 @@ export function classifySignals(signals: ExtractedSignal[]): ClassifiedSignal[] 
     const text = localContextText(signal);
     const scamHits = scamKeywords.filter((keyword) => containsKeyword(text, keyword));
     const irrelevantHits = irrelevantKeywords.filter((keyword) => containsKeyword(text, keyword));
+    const officialContactHits = officialContactKeywords.filter((keyword) => containsKeyword(text, keyword));
+    const directScamHits = directScamKeywords.filter((keyword) => containsKeyword(text, keyword));
     const aiAnalysis = analyzeContext(signal, text, scamHits);
+
+    if (officialContactHits.length > 0 && directScamHits.length === 0) {
+      return { ...signal, classification: 'IRRELEVANT', reasons: [], aiAnalysis: null };
+    }
 
     if (irrelevantHits.length > 0 && scamHits.length === 0) {
       return { ...signal, classification: 'IRRELEVANT', reasons: [], aiAnalysis: null };

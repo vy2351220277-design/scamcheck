@@ -1,11 +1,12 @@
 import { ClassifiedSignal } from './types';
+import { createEntityKey } from './normalizer';
 
 export function deduplicateSignals(signals: ClassifiedSignal[]) {
   const grouped = new Map<string, ClassifiedSignal & { sourceCount: number }>();
   let duplicateCount = 0;
 
   for (const signal of signals) {
-    const key = `${signal.type}:${signal.value}`;
+    const key = createEntityKey(signal.type, signal.value);
     const existing = grouped.get(key);
 
     if (!existing) {

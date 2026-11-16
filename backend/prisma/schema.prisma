@@ -324,6 +324,8 @@ model AiCollectedData {
   id          Int          @id @default(autoincrement())
   type        EntityType
   value       String
+  dedupeKey   String       @unique @map("dedupe_key")
+  contentHash String?      @map("content_hash")
   content     String       @db.Text
   source      String
   sourceUrl   String?      @map("source_url")
@@ -331,9 +333,23 @@ model AiCollectedData {
   aiAnalysis  Json?        @map("ai_analysis")
   status      AiDataStatus @default(PENDING)
   collectedAt DateTime     @map("collected_at")
+  lastSeenAt  DateTime     @default(now()) @map("last_seen_at")
+  occurrenceCount Int      @default(1) @map("occurrence_count")
   createdAt   DateTime     @default(now()) @map("created_at")
 
   @@index([status])
   @@index([type])
+  @@index([contentHash])
   @@map("ai_collected_data")
+}
+
+model AiCollectedArticle {
+  urlKey      String   @id @map("url_key")
+  url         String
+  source      String
+  processedAt DateTime @default(now()) @map("processed_at")
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at")
+
+  @@index([processedAt])
+  @@map("ai_collected_articles")
 }

@@ -5,7 +5,7 @@ export function scoreSignals(signals: (ClassifiedSignal & { sourceCount: number 
   return signals.map((signal) => {
     let aiScore: AiScore = AiScore.LOW;
 
-    if (signal.classification === 'RELEVANT' && (signal.aiAnalysis?.confidence || 0) >= 60) {
+    if (signal.classification === 'RELEVANT' && (signal.aiAnalysis?.confidence || 0) >= 50) {
       aiScore = signal.reasons.length >= 2 || signal.sourceCount >= 2 ? AiScore.HIGH : AiScore.MEDIUM;
     }
 

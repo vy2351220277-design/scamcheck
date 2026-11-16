@@ -124,14 +124,20 @@ export interface AiCollectorStatus {
   collectedCount: number;
   extractedCount: number;
   relevantCount: number;
+  lowConfidenceCount: number;
   duplicateCount: number;
+  errorCount: number;
   pendingCount: number;
   savedCount: number;
   skippedCount: number;
   sourceResults: Array<{
     source: string;
+    enabled?: boolean;
     status: 'SUCCESS' | 'EMPTY' | 'FAILED';
     collectedCount: number;
+    pagesSucceeded?: number;
+    pagesFailed?: number;
+    httpStatusCounts?: Record<string, number>;
     error?: string;
   }>;
 }
@@ -143,8 +149,12 @@ export interface AiCollectorRunResult {
     collectedCount: number;
     extractedCount: number;
     relevantCount: number;
+    lowConfidenceCount: number;
+    pagesSucceeded: number;
+    pagesFailed: number;
     savedCount: number;
     duplicateCount: number;
+    errorCount: number;
     skippedCount: number;
     failedSources: AiCollectorStatus['sourceResults'];
     unavailableSources: AiCollectorStatus['sourceResults'];

@@ -32,6 +32,7 @@
     "test:cors": "tsx src/scripts/testCorsOrigins.ts",
     "test:security-stabilization": "tsx src/scripts/testSecurityStabilization.ts",
     "test:website-adapters": "tsx src/scripts/testWebsiteAdapters.ts",
+    "test:collector-normalization": "tsx src/scripts/testCollectorNormalization.ts",
     "test:search": "tsx src/scripts/testSearchRegression.ts"
   },
   "prisma": {

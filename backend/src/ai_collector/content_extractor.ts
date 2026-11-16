@@ -72,7 +72,7 @@ export function cleanContent(html: string, rawTitle?: string | null) {
 
   const selected = Array.from(selectedIndexes).sort((a, b) => a - b).map((index) => blocks[index]);
   const fallback = blocks.filter((block) => alertPattern.test(fold(block))).slice(0, 3);
-  const content = limitAtWord((selected.length ? selected : (fallback.length ? fallback : blocks.slice(0, 3))).join('\n\n'), 1000);
+  const content = (selected.length ? selected : (fallback.length ? fallback : blocks.slice(0, 3))).join('\n\n');
   const title = limitAtWord(normalizeText(rawTitle || blocks[0] || 'Website warning'), 200);
 
   return { title, content };
@@ -92,5 +92,5 @@ export function cleanSignalContent(content: string, value: string, context: stri
   if (alertIndex >= 0) selected.add(alertIndex);
 
   const excerpt = Array.from(selected).sort((a, b) => a - b).map((index) => blocks[index]).join('\n\n');
-  return limitAtWord(normalizeText(excerpt || context), 1000);
+  return normalizeText(excerpt || context);
 }
