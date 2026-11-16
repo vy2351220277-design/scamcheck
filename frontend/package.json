@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test:ai-collector-errors": "node --experimental-strip-types scripts/testAiCollectorErrors.mjs",
     "test:admin-analytics": "node --experimental-strip-types scripts/testAdminAnalyticsUi.mjs",
     "test:report-validation": "node --experimental-strip-types scripts/testReportValidationUi.mjs",
     "test:search": "node --experimental-strip-types scripts/testSearchUiRegression.mjs",

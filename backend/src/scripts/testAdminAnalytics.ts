@@ -124,6 +124,9 @@ async function main() {
   const userToken = signToken({ userId: user.id, role: user.role.name });
 
   try {
+    const unauthenticatedAiData = await fetch(`${baseUrl}/api/admin/ai-data?limit=1`);
+    assert.equal(unauthenticatedAiData.status, 401);
+
     const forbidden = await request(baseUrl, userToken);
     assert.equal(forbidden.status, 403);
 
@@ -148,6 +151,14 @@ async function main() {
     assert.ok(Array.isArray(aiDataPayload.data?.items));
     assert.equal(typeof aiDataPayload.data?.pagination?.total, 'number');
 
+    const pendingAiDataResponse = await request(baseUrl, adminToken, '/api/admin/ai-data?status=PENDING&limit=1');
+    const pendingAiDataPayload = await pendingAiDataResponse.json() as { data?: { items?: Array<{ status: string }> } };
+    assert.equal(pendingAiDataResponse.status, 200);
+    assert.ok(pendingAiDataPayload.data?.items?.every((item) => item.status === 'PENDING'));
+
+    const unauthenticatedCollectorStatus = await fetch(`${baseUrl}/api/ai-collector/status`);
+    assert.equal(unauthenticatedCollectorStatus.status, 401);
+
     const collectorStatusResponse = await request(baseUrl, adminToken, '/api/ai-collector/status');
     assert.equal(collectorStatusResponse.status, 200);
 
@@ -160,7 +171,7 @@ async function main() {
   }
 
   console.log(JSON.stringify({
-    authorization: { user: 403, admin: 200 },
+    authorization: { anonymous: 401, user: 403, admin: 200 },
     emptyAndZeroSafe: true,
     summaryRates: true,
     entityAndScamTypes: true,
@@ -169,7 +180,7 @@ async function main() {
     timeline: { sevenDays: true, thirtyDays: true, sortedAndZeroFilled: true },
     sensitiveFieldsExposed: false,
     collectorNeverRunSafe: true,
-    regressions: { adminAiData: true, collectorStatus: true },
+    regressions: { adminAiData: true, statusFilter: true, collectorStatus: true },
   }));
 }
 

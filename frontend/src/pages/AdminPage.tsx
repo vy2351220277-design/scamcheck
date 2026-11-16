@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { adminApi, aiCollectorApi, AiCollectorRunResult, AiCollectorStatus, AiDataItem } from '../api';
@@ -8,6 +8,7 @@ import EmptyState from '../components/ui/EmptyState';
 import { Skeleton } from '../components/ui/Skeleton';
 import { getErrorMessage } from '../utils/helpers';
 import { normalizeAiAnalysis, safeHttpUrl } from '../utils/contentSafety';
+import { getAiCollectorErrorMessage, parseAdminAiDataResponse, parseAiCollectorStatusResponse } from '../utils/aiCollectorErrors';
 import AiAnalyticsPanel from '../components/admin/AiAnalyticsPanel';
 
 interface Dashboard {
@@ -43,9 +44,12 @@ export default function AdminPage() {
   const [aiCounts, setAiCounts] = useState({ pending: 0, approved: 0, rejected: 0 });
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [aiStatusError, setAiStatusError] = useState('');
   const [aiFilter, setAiFilter] = useState('');
   const [scanLoading, setScanLoading] = useState(false);
   const [scanResult, setScanResult] = useState<AiCollectorRunResult | null>(null);
+  const aiLoadRequestId = useRef(0);
+  const scanInFlight = useRef(false);
   const [selectedAiData, setSelectedAiData] = useState<AiDataItem | null>(null);
   const [pendingAction, setPendingAction] = useState<{ id: number; action: 'approve' | 'reject' } | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -73,28 +77,59 @@ export default function AdminPage() {
     } else if (tab === 'ai-data') loadAiData();
   }, [tab, isAdmin, aiFilter]);
 
-  const loadAiData = async () => {
+  const loadAiData = async (filter = aiFilter) => {
+    const requestId = ++aiLoadRequestId.current;
     setAiLoading(true);
     setAiError('');
+    setAiStatusError('');
     try {
-      const [dataRes, pendingRes, approvedRes, rejectedRes, statusRes] = await Promise.all([
-        adminApi.getAiData(),
-        adminApi.getAiData({ status: 'PENDING', limit: '50' }),
-        adminApi.getAiData({ status: 'APPROVED', limit: '50' }),
-        adminApi.getAiData({ status: 'REJECTED', limit: '50' }),
+      const params: Record<string, string> = { limit: '50' };
+      if (filter) params.status = filter;
+      const dataRes = await adminApi.getAiData(params);
+      const { items } = parseAdminAiDataResponse(dataRes);
+      if (requestId !== aiLoadRequestId.current) return;
+      setAiData(items);
+
+      const [pendingRes, approvedRes, rejectedRes, statusRes] = await Promise.allSettled([
+        adminApi.getAiData({ status: 'PENDING', limit: '1' }),
+        adminApi.getAiData({ status: 'APPROVED', limit: '1' }),
+        adminApi.getAiData({ status: 'REJECTED', limit: '1' }),
         aiCollectorApi.getStatus(),
       ]);
-      setAiData(dataRes.data.data.items);
-      setAiCounts({
-        pending: pendingRes.data.data.pagination.total,
-        approved: approvedRes.data.data.pagination.total,
-        rejected: rejectedRes.data.data.pagination.total,
+      if (requestId !== aiLoadRequestId.current) return;
+
+      const countResults = [pendingRes, approvedRes, rejectedRes];
+      const countKeys = ['pending', 'approved', 'rejected'] as const;
+      const countErrors: string[] = [];
+      countResults.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          try {
+            const count = parseAdminAiDataResponse(result.value).total;
+            setAiCounts((previous) => ({ ...previous, [countKeys[index]]: count }));
+          } catch (error) {
+            countErrors.push(getAiCollectorErrorMessage(error, 'Không đọc được thống kê dữ liệu AI.'));
+          }
+        } else {
+          countErrors.push(getAiCollectorErrorMessage(result.reason, 'Không tải được thống kê dữ liệu AI.'));
+        }
       });
-      setAiStatus(statusRes.data.data);
+
+      if (statusRes.status === 'fulfilled') {
+        try {
+          setAiStatus(parseAiCollectorStatusResponse(statusRes.value));
+        } catch (error) {
+          countErrors.push(getAiCollectorErrorMessage(error, 'Không đọc được trạng thái AI Collector.'));
+        }
+      } else {
+        countErrors.push(getAiCollectorErrorMessage(statusRes.reason, 'Không tải được trạng thái AI Collector.'));
+      }
+      if (countErrors.length > 0) setAiStatusError(Array.from(new Set(countErrors)).join(' '));
     } catch (error) {
-      setAiError(getErrorMessage(error, 'Không thể tải dữ liệu AI'));
+      if (requestId === aiLoadRequestId.current) {
+        setAiError(getAiCollectorErrorMessage(error, 'Không thể tải dữ liệu AI.'));
+      }
     } finally {
-      setAiLoading(false);
+      if (requestId === aiLoadRequestId.current) setAiLoading(false);
     }
   };
 
@@ -146,17 +181,25 @@ export default function AdminPage() {
   };
 
   const handleManualScan = async () => {
+    if (!isAdmin || scanInFlight.current) return;
+    scanInFlight.current = true;
     setScanLoading(true);
     setAiError('');
+    setAiStatusError('');
     setActionMessage('');
     try {
       const response = await aiCollectorApi.run();
-      setScanResult(response.data.data);
+      const result = response.data?.data;
+      if (!result || !result.stats || !result.summary) {
+        throw new Error('API trả về kết quả quét không đúng định dạng.');
+      }
+      setScanResult(result);
       setActionMessage('Đã hoàn tất quét dữ liệu. Danh sách bên dưới đã được cập nhật.');
       await loadAiData();
     } catch (error) {
-      setAiError(getErrorMessage(error, 'Không thể chạy AI Collector'));
+      setAiError(getAiCollectorErrorMessage(error, 'Không thể chạy AI Collector.'));
     } finally {
+      scanInFlight.current = false;
       setScanLoading(false);
     }
   };
@@ -170,8 +213,7 @@ export default function AdminPage() {
     { key: 'ai-data', label: 'Dữ liệu AI' },
     { key: 'ai-analytics', label: 'Phân tích AI' },
   ];
-  const filteredAiData = aiFilter ? aiData.filter((item) => item.status === aiFilter) : aiData;
-  const visibleAiData = filteredAiData.map((item) => ({
+  const visibleAiData = aiData.map((item) => ({
     ...item,
     safeAiAnalysis: normalizeAiAnalysis(item.aiAnalysis),
     safeSourceUrl: safeHttpUrl(item.sourceUrl),
@@ -266,7 +308,7 @@ export default function AdminPage() {
         <section className="ai-admin-page">
           <div className="ai-admin-heading">
             <div><h2>AI Collector</h2><p className="text-muted">Duyệt dữ liệu thu thập trước khi công khai.</p></div>
-            <div className="ai-collector-actions"><button type="button" className="btn btn-primary" onClick={() => void handleManualScan()} disabled={scanLoading || aiLoading || Boolean(aiStatus?.isRunning)}>{scanLoading || aiStatus?.isRunning ? 'Đang quét...' : 'Quét dữ liệu ngay'}</button><button type="button" className="btn btn-outline" onClick={loadAiData} disabled={aiLoading || scanLoading}>Làm mới</button></div>
+            <div className="ai-collector-actions"><button type="button" className="btn btn-primary" onClick={() => void handleManualScan()} disabled={scanLoading || aiLoading || Boolean(aiStatus?.isRunning)}>{scanLoading || aiStatus?.isRunning ? 'Đang quét...' : 'Quét dữ liệu ngay'}</button><button type="button" className="btn btn-outline" onClick={() => void loadAiData()} disabled={aiLoading || scanLoading}>Làm mới</button></div>
           </div>
           {aiStatus && <div className={`collector-mode-callout collector-mode-${aiStatus.mode.toLowerCase()}`}><div><span className="collector-mode-label">Chế độ Collector</span><strong>{aiStatus.mode}</strong></div><p>{aiStatus.mode === 'MOCK' ? 'Collector hiện đang chạy với dữ liệu mô phỏng.' : 'Collector đang sử dụng các nguồn website công khai.'}</p><small>Nguồn cấu hình: {aiStatus.configuredSource}</small></div>}
           {aiStatus && <div className="ai-stat-grid">
@@ -285,7 +327,8 @@ export default function AdminPage() {
             </select>
           </div>
           {actionMessage && <div className="alert alert-success">{actionMessage}</div>}
-          {aiError && <div className="alert alert-error">{aiError}<button className="btn btn-outline" onClick={loadAiData}>Thử lại</button></div>}
+          {aiError && <div className="alert alert-error" role="alert">{aiError}<button type="button" className="btn btn-outline" onClick={() => void loadAiData()} disabled={aiLoading}>Thử lại</button></div>}
+          {aiStatusError && <div className="alert alert-error" role="alert">{aiStatusError}<button type="button" className="btn btn-outline" onClick={() => void loadAiData()} disabled={aiLoading}>Thử lại</button></div>}
           {aiLoading && <div className="ai-data-list"><div className="card"><Skeleton height="28px" /><Skeleton height="80px" className="mt-1" /></div><div className="card"><Skeleton height="28px" /><Skeleton height="80px" className="mt-1" /></div></div>}
           {scanResult && <section className="collector-run-result card" aria-labelledby="collector-result-title"><div className="admin-section-heading"><div><h3 id="collector-result-title">Kết quả lần quét gần nhất</h3><p>Collector đã hoàn tất và đồng bộ lại dữ liệu kiểm duyệt.</p></div><span className={`badge ${scanResult.stats.mode === 'LIVE' ? 'badge-low' : 'badge-status'}`}>{scanResult.stats.mode}</span></div><div className="collector-result-grid">{[
             ['Nguồn', scanResult.summary.sourceCount],
@@ -300,7 +343,7 @@ export default function AdminPage() {
             ['Lỗi bản ghi', scanResult.summary.errorCount],
             ['Bỏ qua', scanResult.summary.skippedCount],
           ].map(([label, value]) => <div key={label as string}><strong>{String(value)}</strong><span>{label}</span></div>)}</div>{(scanResult.summary.failedSources.length > 0 || scanResult.summary.unavailableSources.length > 0) && <div className="collector-source-notes">{scanResult.summary.failedSources.length > 0 && <p><strong>Nguồn lỗi:</strong> {scanResult.summary.failedSources.map((source) => source.source).join(', ')}</p>}{scanResult.summary.unavailableSources.length > 0 && <p><strong>Không có dữ liệu khả dụng:</strong> {scanResult.summary.unavailableSources.map((source) => source.source).join(', ')}</p>}</div>}{scanResult.summary.savedCount === 0 && <p className="collector-no-new">Không có bản ghi mới. Kết quả trên cho biết dữ liệu trùng, không liên quan hoặc nguồn chưa khả dụng.</p>}</section>}
-          {!aiLoading && !aiError && visibleAiData.length === 0 && <EmptyState icon="✓" title="Không có dữ liệu AI phù hợp" description="Hãy thử chọn trạng thái khác hoặc làm mới dữ liệu." />}
+          {!aiLoading && !aiError && visibleAiData.length === 0 && <EmptyState icon="✓" title={aiFilter ? 'Không có dữ liệu AI phù hợp' : 'Chưa có dữ liệu AI'} description={aiFilter ? 'Hãy chọn trạng thái khác hoặc làm mới dữ liệu.' : 'Dữ liệu AI mới sẽ xuất hiện tại đây sau khi được thu thập.'} />}
           {!aiLoading && <div className="ai-data-list">{visibleAiData.map((item) => <article className="card ai-data-card" key={item.id}>
             <div className="ai-data-top"><div><span className={`badge badge-${item.type.toLowerCase()}`}>{item.type}</span><span className={`badge badge-${item.aiScore.toLowerCase()}`}>{item.aiScore}</span><span className="badge badge-status">{item.status}</span></div><time className="text-muted">{new Date(item.collectedAt).toLocaleString('vi-VN')}</time></div>
             <h3>{item.value}</h3><p className="ai-data-content">{item.content}</p>

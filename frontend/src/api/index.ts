@@ -1,5 +1,7 @@
 import api from './client';
 
+const ADMIN_AI_REQUEST_TIMEOUT_MS = 90000;
+
 export interface User {
   id: number;
   email: string;
@@ -314,12 +316,12 @@ export const adminApi = {
     api.patch(`/admin/reports/${id}/status`, { status }),
   getComments: () => api.get('/admin/comments'),
   getAiData: (params?: Record<string, string>) =>
-    api.get('/admin/ai-data', { params }),
+    api.get('/admin/ai-data', { params, timeout: ADMIN_AI_REQUEST_TIMEOUT_MS }),
   approveAiData: (id: number) => api.post(`/admin/ai-data/${id}/approve`),
   rejectAiData: (id: number) => api.post(`/admin/ai-data/${id}/reject`),
 };
 
 export const aiCollectorApi = {
-  getStatus: () => api.get('/ai-collector/status'),
+  getStatus: () => api.get('/ai-collector/status', { timeout: ADMIN_AI_REQUEST_TIMEOUT_MS }),
   run: () => api.post('/ai-collector/run'),
 };
