@@ -42,7 +42,7 @@ export function createApp(options: CreateAppOptions = {}) {
   }));
 
   app.use(cors({
-    origin: env.frontendUrl,
+    origin: env.frontendUrls,
     credentials: true,
   }));
 

@@ -41,6 +41,13 @@ export function validateJwtSecret(nodeEnv: string, secret: string): string {
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const jwtSecret = validateJwtSecret(nodeEnv, requireEnv('JWT_SECRET'));
+const frontendUrls = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+if (frontendUrls.length === 0 || frontendUrls.includes('*')) {
+  throw new Error('FRONTEND_URL must contain one or more explicit origins; wildcard origins are not allowed');
+}
 const storageDriver = (process.env.STORAGE_DRIVER || (nodeEnv === 'production' ? 'supabase' : 'local')).trim().toLowerCase();
 if (storageDriver !== 'local' && storageDriver !== 'supabase') {
   throw new Error('STORAGE_DRIVER must be either local or supabase');
@@ -69,7 +76,7 @@ export const env = {
   databaseUrl: requireEnv('DATABASE_URL'),
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  frontendUrls,
   uploadDir: path.resolve(process.env.UPLOAD_DIR || './uploads'),
   maxFileSize: parseInt(process.env.MAX_FILE_SIZE || '5242880', 10),
   storageDriver,

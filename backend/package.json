@@ -29,6 +29,7 @@
     "test:admin-analytics": "tsx src/scripts/testAdminAnalytics.ts",
     "test:report-validation": "tsx src/scripts/testReportValidation.ts",
     "test:login-rate-limit": "tsx src/scripts/testLoginRateLimit.ts",
+    "test:cors": "tsx src/scripts/testCorsOrigins.ts",
     "test:security-stabilization": "tsx src/scripts/testSecurityStabilization.ts",
     "test:website-adapters": "tsx src/scripts/testWebsiteAdapters.ts",
     "test:search": "tsx src/scripts/testSearchRegression.ts"
